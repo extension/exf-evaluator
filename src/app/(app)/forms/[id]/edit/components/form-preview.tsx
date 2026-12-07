@@ -2,10 +2,13 @@
 
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
-import type { FormSchema, FormField, FormPage } from '@/types/forms'
+import type { FormSchema, FormField } from '@/types/forms'
+import { isFieldVisible } from '@/lib/form-logic'
 
-function PreviewField({ field }: { field: FormField }) {
+function PreviewField({ field, value, onChange }: { field: FormField; value: unknown; onChange: (v: unknown) => void }) {
   if (field.hidden) return null
+  const str = value === undefined || value === null ? '' : String(value)
+  const selected = Array.isArray(value) ? (value as string[]) : []
 
   if (field.type === 'section_header') {
     return (
@@ -41,23 +44,24 @@ function PreviewField({ field }: { field: FormField }) {
           placeholder={field.placeholder}
           className="w-full h-10 rounded-lg border border-gray-200 px-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent"
           aria-required={field.required}
-          disabled
+          value={str}
+          onChange={e => onChange(e.target.value)}
         />
       )}
       {field.type === 'number' && (
-        <input id={`preview-${field.id}`} type="number" placeholder={field.placeholder} className="w-full h-10 rounded-lg border border-gray-200 px-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-orange-400" aria-required={field.required} disabled />
+        <input id={`preview-${field.id}`} type="number" placeholder={field.placeholder} className="w-full h-10 rounded-lg border border-gray-200 px-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-orange-400" aria-required={field.required} value={str} onChange={e => onChange(e.target.value)} />
       )}
       {field.type === 'date' && (
-        <input id={`preview-${field.id}`} type="date" className="w-full h-10 rounded-lg border border-gray-200 px-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-orange-400" aria-required={field.required} disabled />
+        <input id={`preview-${field.id}`} type="date" className="w-full h-10 rounded-lg border border-gray-200 px-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-orange-400" aria-required={field.required} value={str} onChange={e => onChange(e.target.value)} />
       )}
       {field.type === 'long_text' && (
-        <textarea id={`preview-${field.id}`} placeholder={field.placeholder} rows={4} className="w-full rounded-lg border border-gray-200 px-3 py-2 text-[14px] focus:outline-none focus:ring-2 focus:ring-orange-400 resize-none" aria-required={field.required} disabled />
+        <textarea id={`preview-${field.id}`} placeholder={field.placeholder} rows={4} className="w-full rounded-lg border border-gray-200 px-3 py-2 text-[14px] focus:outline-none focus:ring-2 focus:ring-orange-400 resize-none" aria-required={field.required} value={str} onChange={e => onChange(e.target.value)} />
       )}
       {field.type === 'single_choice' && (
         <div className="space-y-2" role="radiogroup" aria-labelledby={`preview-${field.id}`} aria-required={field.required}>
           {(field.options ?? []).map(opt => (
             <label key={opt.id} className="flex items-center gap-2.5 cursor-pointer">
-              <input type="radio" name={`preview-${field.id}`} value={opt.value} className="h-4 w-4 text-orange-600 focus:ring-orange-500 border-gray-300" disabled />
+              <input type="radio" name={`preview-${field.id}`} value={opt.value} checked={str === opt.value} onChange={() => onChange(opt.value)} className="h-4 w-4 text-orange-600 focus:ring-orange-500 border-gray-300" />
               <span className="text-[14px] text-gray-700">{opt.label}</span>
             </label>
           ))}
@@ -67,14 +71,20 @@ function PreviewField({ field }: { field: FormField }) {
         <div className="space-y-2" role="group" aria-labelledby={`preview-${field.id}`}>
           {(field.options ?? []).map(opt => (
             <label key={opt.id} className="flex items-center gap-2.5 cursor-pointer">
-              <input type="checkbox" value={opt.value} className="h-4 w-4 rounded text-orange-600 focus:ring-orange-500 border-gray-300" disabled />
+              <input
+                type="checkbox"
+                value={opt.value}
+                checked={selected.includes(opt.value)}
+                onChange={e => onChange(e.target.checked ? [...selected, opt.value] : selected.filter(v => v !== opt.value))}
+                className="h-4 w-4 rounded text-orange-600 focus:ring-orange-500 border-gray-300"
+              />
               <span className="text-[14px] text-gray-700">{opt.label}</span>
             </label>
           ))}
         </div>
       )}
       {field.type === 'dropdown' && (
-        <select id={`preview-${field.id}`} className="w-full h-10 rounded-lg border border-gray-200 px-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-orange-400 bg-white" aria-required={field.required} disabled>
+        <select id={`preview-${field.id}`} className="w-full h-10 rounded-lg border border-gray-200 px-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-orange-400 bg-white" aria-required={field.required} value={str} onChange={e => onChange(e.target.value)}>
           <option value="">Select an option…</option>
           {(field.options ?? []).map(opt => <option key={opt.id} value={opt.value}>{opt.label}</option>)}
         </select>
@@ -160,7 +170,10 @@ function PreviewField({ field }: { field: FormField }) {
 
 export function FormPreview({ schema }: { schema: FormSchema }) {
   const [pageIndex, setPageIndex] = useState(0)
+  // Answers live only in this preview (never saved) so "show if…" rules can be tried out
+  const [data, setData] = useState<Record<string, unknown>>({})
   const page = schema.pages[pageIndex] ?? schema.pages[0]
+  const visibleFields = page.fields.filter(f => isFieldVisible(f, data))
 
   return (
     <div className="mx-auto max-w-xl px-6 py-12">
@@ -176,10 +189,13 @@ export function FormPreview({ schema }: { schema: FormSchema }) {
         </div>
       )}
 
+      <p className="text-[12px] text-gray-400 mb-3">Preview: try the form. Questions with &ldquo;show if&hellip;&rdquo; rules appear as you answer. Nothing you enter here is saved.</p>
       <h2 className="text-[18px] font-semibold text-gray-900 mb-6">{page.title}</h2>
 
       <div className="space-y-6">
-        {page.fields.map(field => <PreviewField key={field.id} field={field} />)}
+        {visibleFields.map(field => (
+          <PreviewField key={field.id} field={field} value={data[field.id]} onChange={v => setData(prev => ({ ...prev, [field.id]: v }))} />
+        ))}
       </div>
 
       <div className="flex items-center justify-between mt-10">
