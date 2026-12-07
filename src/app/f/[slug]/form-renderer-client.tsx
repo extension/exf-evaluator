@@ -354,6 +354,8 @@ export function FormRenderer({
   const flaggableFields = schema.pages.flatMap(p => p.fields).filter(f => !LAYOUT_TYPES_SET.has(f.type))
 
   async function saveDraft() {
+    // Preview mode has no token and records nothing: skip the save instead of sending a request the server rejects (400)
+    if (isPreview) return
     setSavingDraft(true)
     const res = await fetch('/api/submissions', {
       method: 'POST',
